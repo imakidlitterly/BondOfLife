@@ -1,0 +1,41 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "bondoflife:font/locked_full.png",
+      "ascent": -26,
+      "height": 9,
+      "chars": [
+        "\ue000"
+      ]
+    },
+    {
+      "type": "bitmap",
+      "file": "bondoflife:font/locked_half.png",
+      "ascent": -26,
+      "height": 9,
+      "chars": [
+        "\ue001"
+      ]
+    },
+    {
+      "type": "space",
+      "advances": {
+        "\uf801": -1,
+        "\uf901": 1,
+        "\uf802": -2,
+        "\uf902": 2,
+        "\uf804": -4,
+        "\uf904": 4,
+        "\uf808": -8,
+        "\uf908": 8,
+        "\uf810": -16,
+        "\uf910": 16,
+        "\uf820": -32,
+        "\uf920": 32,
+        "\uf840": -64,
+        "\uf940": 64
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+fake-hearts: true
+
+resource-pack:
+  host:
+    enabled: true
+    port: 8123
+    bind: "0.0.0.0"
+    public-address: ""
+  url: ""
+  sha1: ""
+  force: false

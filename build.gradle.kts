@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "dev.unbound"
-version = "1.0.0"
+version = (findProperty("pluginVersion") as String?) ?: "1.0.0"
 
 base {
     archivesName.set("BondOfLife")
@@ -29,7 +29,19 @@ tasks.withType<JavaCompile> {
     options.release.set(21)
 }
 
+val packZip by tasks.registering(Zip::class) {
+    from("resource-pack")
+    archiveFileName.set("BondOfLife-pack.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("generated/pack"))
+    isReproducibleFileOrder = true
+    isPreserveFileTimestamps = false
+}
+
 tasks.processResources {
+    dependsOn(packZip)
+    from(packZip) {
+        into("pack")
+    }
     inputs.property("version", project.version)
     filesMatching("plugin.yml") {
         expand("version" to project.version)
