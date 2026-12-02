@@ -36,9 +36,11 @@ jobs:
 
       - name: Zip resource pack
         run: |
-          mkdir -p build/pack
-          cd resource-pack
-          zip -r ../build/pack/BondOfLife-pack.zip .
+          mkdir -p "${{ github.workspace }}/build/pack"
+          (
+            cd resource-pack
+            zip -r "${{ github.workspace }}/build/pack/BondOfLife-pack.zip" . -x "*.DS_Store"
+          )
 
       - name: Upload plugin jar
         uses: actions/upload-artifact@v6
