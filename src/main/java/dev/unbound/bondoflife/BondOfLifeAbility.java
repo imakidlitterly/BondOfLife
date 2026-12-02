@@ -59,6 +59,8 @@ final class BondOfLifeAbility {
         double mult;
         int hits;
         int orbKey = -1;
+        int cacheKey = Integer.MIN_VALUE;
+        Component cache;
         final List<ItemDisplay> orbs = new ArrayList<>();
         final double[] rayAngle = new double[RAYS];
         final double[] rayHeight = new double[RAYS];
@@ -78,6 +80,8 @@ final class BondOfLifeAbility {
     private final Map<UUID, Bond> bonds = new HashMap<>();
     private BukkitTask task;
     private int tickCount;
+    private boolean hudOn;
+    private boolean orbsOn;
     private double orbRadius;
     private float orbScale;
     private ItemStack fullItem;
@@ -104,6 +108,8 @@ final class BondOfLifeAbility {
     }
 
     void start() {
+        hudOn = plugin.getConfig().getBoolean("hud.enabled", true);
+        orbsOn = plugin.getConfig().getBoolean("orbs.enabled", false);
         orbRadius = plugin.getConfig().getDouble("orbs.radius", 1.2);
         orbScale = (float) plugin.getConfig().getDouble("orbs.scale", 0.4);
         fullItem = model("locked_full");
@@ -157,6 +163,7 @@ final class BondOfLifeAbility {
         sound(p.getLocation(), "block.beacon.activate", 1f, 0.6f);
         msg(p, "&4&lBOND OF LIFE &8» &c" + fmt(b.hearts) + " &7hearts bonded &8| &c" + fmt(b.mult) + "x &7damage");
         syncOrbs(p, b);
+        show(p, b);
         return true;
     }
 
@@ -181,6 +188,17 @@ final class BondOfLifeAbility {
                 + "/" + HITS_PER_HEART));
     }
 
+    private void show(Player p, Bond b) {
+        if (!hudOn) return;
+        double locked = b.hearts - b.hits / (double) HITS_PER_HEART;
+        int key = (int) Math.round(locked * 2);
+        if (b.cache == null || b.cacheKey != key) {
+            b.cache = FakeHearts.render(locked);
+            b.cacheKey = key;
+        }
+        p.sendActionBar(b.cache);
+    }
+
     private ItemDisplay spawnOrb(Location at, ItemStack item) {
         return at.getWorld().spawn(at, ItemDisplay.class, e -> {
             e.setItemStack(item);
@@ -202,6 +220,7 @@ final class BondOfLifeAbility {
     }
 
     private void syncOrbs(Player p, Bond b) {
+        if (!orbsOn) return;
         double locked = b.hearts - b.hits / (double) HITS_PER_HEART;
         int n = Math.min(MAX_ORBS, Math.max(0, (int) Math.ceil(locked - 1e-9)));
         double frac = locked - Math.floor(locked + 1e-9);
@@ -224,6 +243,7 @@ final class BondOfLifeAbility {
     }
 
     private void orbit(Player p, Bond b) {
+        if (!orbsOn) return;
         int n = b.orbs.size();
         if (n == 0) return;
         Location c = p.getLocation().add(0, 1.0, 0);
@@ -242,7 +262,7 @@ final class BondOfLifeAbility {
 
     private void tick() {
         if (bonds.isEmpty()) return;
-        tickCount++;
+        boolean refresh = (++tickCount & 1) == 0;
         ThreadLocalRandom r = ThreadLocalRandom.current();
         Iterator<Map.Entry<UUID, Bond>> it = bonds.entrySet().iterator();
         while (it.hasNext()) {
@@ -268,6 +288,7 @@ final class BondOfLifeAbility {
             }
             syncOrbs(p, b);
             orbit(p, b);
+            if (refresh) show(p, b);
         }
     }
 
@@ -286,6 +307,7 @@ final class BondOfLifeAbility {
             if (heal < bondHp) {
                 b.hearts = (bondHp - heal) / 2.0;
                 syncOrbs(p, b);
+                show(p, b);
                 return;
             }
             double excess = heal - bondHp;
@@ -324,6 +346,7 @@ final class BondOfLifeAbility {
                 }
             }
             syncOrbs(a, b);
+            show(a, b);
         }
 
         @EventHandler
