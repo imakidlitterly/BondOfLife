@@ -1,3 +1,4 @@
+
 name: Build
 
 on:
@@ -35,6 +36,7 @@ jobs:
         run: gradle build --no-daemon
 
       - name: Zip resource pack
+        if: ${{ hashFiles('resource-pack/**') != '' }}
         run: |
           mkdir -p build/pack
           cd resource-pack
@@ -48,6 +50,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload resource pack
+        if: ${{ hashFiles('resource-pack/**') != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: BondOfLife-pack
