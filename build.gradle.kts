@@ -37,11 +37,11 @@ val packZip by tasks.registering(Zip::class) {
     isPreserveFileTimestamps = false
 }
 
-tasks.processResources {
+tasks.build {
     dependsOn(packZip)
-    from(packZip) {
-        into("pack")
-    }
+}
+
+tasks.processResources {
     inputs.property("version", project.version)
     filesMatching("plugin.yml") {
         expand("version" to project.version)

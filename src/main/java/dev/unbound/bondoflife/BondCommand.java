@@ -29,12 +29,12 @@ final class BondCommand implements CommandExecutor, TabCompleter {
             return true;
         }
 
-        if (args[0].equalsIgnoreCase("pack")) {
+        if (args[0].equalsIgnoreCase("status")) {
             if (!(sender instanceof Player p)) {
-                sender.sendMessage("Only players can load the resource pack.");
+                sender.sendMessage("Only players can check their bond status.");
                 return true;
             }
-            ability.resendPack(p);
+            ability.status(p);
             return true;
         }
 
@@ -56,7 +56,7 @@ final class BondCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> out = new ArrayList<>();
-        if (args.length == 1 && "pack".startsWith(args[0].toLowerCase(Locale.ROOT))) out.add("pack");
+        if (args.length == 1 && "status".startsWith(args[0].toLowerCase(Locale.ROOT))) out.add("status");
         if (args.length == 1 && sender.hasPermission("bondoflife.others")) {
             String prefix = args[0].toLowerCase(Locale.ROOT);
             for (Player p : Bukkit.getOnlinePlayers()) {

@@ -1,11 +1,5 @@
-fake-hearts: true
+natural-regen-counts: false
 
-resource-pack:
-  host:
-    enabled: true
-    port: 8123
-    bind: "0.0.0.0"
-    public-address: ""
-  url: ""
-  sha1: ""
-  force: false
+orbs:
+  radius: 1.2
+  scale: 0.4

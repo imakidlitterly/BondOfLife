@@ -1,0 +1,6 @@
+Delete these from the repo:
+src/main/java/dev/unbound/bondoflife/PackHost.java
+src/main/java/dev/unbound/bondoflife/FakeHearts.java
+resource-pack/assets/bondoflife/font/hud.json
+resource-pack/assets/bondoflife/font/locked_full.png
+resource-pack/assets/bondoflife/font/locked_half.png

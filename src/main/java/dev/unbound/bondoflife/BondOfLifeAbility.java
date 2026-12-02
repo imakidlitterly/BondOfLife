@@ -6,11 +6,15 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
+import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -19,18 +23,21 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.entity.EntityRegainHealthEvent.RegainReason;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.event.player.PlayerResourcePackStatusEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Transformation;
+import org.joml.AxisAngle4f;
+import org.joml.Vector3f;
 
-import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -41,8 +48,9 @@ final class BondOfLifeAbility {
     private static final double RAY_START = 0.25;
     private static final double RAY_END = 1.3;
     private static final double RAY_SPEED = 0.12;
+    private static final int MAX_ORBS = 10;
+    private static final String NAMESPACE = "bondoflife";
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
-    private static final UUID PACK_ID = UUID.nameUUIDFromBytes("bondoflife-pack".getBytes(StandardCharsets.UTF_8));
     private static final Particle.DustOptions DUST = new Particle.DustOptions(Color.fromRGB(150, 10, 10), 0.5f);
 
     private static final class Bond {
@@ -50,8 +58,8 @@ final class BondOfLifeAbility {
         double total;
         double mult;
         int hits;
-        int cacheKey = Integer.MIN_VALUE;
-        Component cache;
+        int orbKey = -1;
+        final List<ItemDisplay> orbs = new ArrayList<>();
         final double[] rayAngle = new double[RAYS];
         final double[] rayHeight = new double[RAYS];
         final double[] rayRadius = new double[RAYS];
@@ -68,11 +76,12 @@ final class BondOfLifeAbility {
 
     private final JavaPlugin plugin;
     private final Map<UUID, Bond> bonds = new HashMap<>();
-    private final Set<UUID> packLoaded = new HashSet<>();
-    private final Map<UUID, String> sentUrl = new HashMap<>();
-    private PackHost host;
     private BukkitTask task;
     private int tickCount;
+    private double orbRadius;
+    private float orbScale;
+    private ItemStack fullItem;
+    private ItemStack halfItem;
 
     BondOfLifeAbility(JavaPlugin plugin) { this.plugin = plugin; }
 
@@ -86,24 +95,38 @@ final class BondOfLifeAbility {
         l.getWorld().playSound(l, key, vol, pitch);
     }
 
+    private static ItemStack model(String id) {
+        ItemStack it = new ItemStack(Material.PAPER);
+        ItemMeta meta = it.getItemMeta();
+        meta.setItemModel(new NamespacedKey(NAMESPACE, id));
+        it.setItemMeta(meta);
+        return it;
+    }
+
     void start() {
-        PackHost h = new PackHost(plugin);
-        host = h.start() ? h : null;
+        orbRadius = plugin.getConfig().getDouble("orbs.radius", 1.2);
+        orbScale = (float) plugin.getConfig().getDouble("orbs.scale", 0.4);
+        fullItem = model("locked_full");
+        halfItem = model("locked_half");
         Bukkit.getPluginManager().registerEvents(new Hooks(), plugin);
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 2L, 2L);
     }
 
     void shutdown() {
         if (task != null) task.cancel();
-        if (host != null) host.stop();
+        for (Bond b : bonds.values()) removeOrbs(b);
         bonds.clear();
-        packLoaded.clear();
-        sentUrl.clear();
     }
 
-    void cleanup(Player p) { bonds.remove(p.getUniqueId()); }
+    void cleanup(Player p) { dropBond(p.getUniqueId()); }
 
     boolean active(Player p) { return bonds.containsKey(p.getUniqueId()); }
+
+    private Bond dropBond(UUID id) {
+        Bond b = bonds.remove(id);
+        if (b != null) removeOrbs(b);
+        return b;
+    }
 
     boolean activate(Player p) {
         if (active(p)) {
@@ -133,12 +156,12 @@ final class BondOfLifeAbility {
         sound(p.getLocation(), "entity.wither.spawn", 0.6f, 1.6f);
         sound(p.getLocation(), "block.beacon.activate", 1f, 0.6f);
         msg(p, "&4&lBOND OF LIFE &8» &c" + fmt(b.hearts) + " &7hearts bonded &8| &c" + fmt(b.mult) + "x &7damage");
-        show(p, b);
+        syncOrbs(p, b);
         return true;
     }
 
     private void breakBond(Player p, String why) {
-        Bond b = bonds.remove(p.getUniqueId());
+        Bond b = dropBond(p.getUniqueId());
         if (b == null) return;
         sound(p.getLocation(), "entity.player.levelup", 0.8f, 0.6f);
         sound(p.getLocation(), "block.glass.break", 1f, 0.7f);
@@ -151,91 +174,86 @@ final class BondOfLifeAbility {
         return d == Math.floor(d) ? String.valueOf((int) d) : String.valueOf(d);
     }
 
-    private boolean fakeHeartsEnabled() {
-        return plugin.getConfig().getBoolean("fake-hearts", true);
+    void status(Player p) {
+        Bond b = bonds.get(p.getUniqueId());
+        msg(p, "&4&lBOND OF LIFE &8» &7Bond: " + (b == null ? "&cnone"
+                : "&a" + fmt(b.hearts) + "/" + fmt(b.total) + " hearts, " + fmt(b.mult) + "x damage, hits " + b.hits
+                + "/" + HITS_PER_HEART));
     }
 
-    private boolean usingOurPack() {
-        String url = plugin.getConfig().getString("resource-pack.url", "");
-        return host != null || (url != null && !url.isBlank());
+    private ItemDisplay spawnOrb(Location at, ItemStack item) {
+        return at.getWorld().spawn(at, ItemDisplay.class, e -> {
+            e.setItemStack(item);
+            e.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+            e.setBillboard(Display.Billboard.CENTER);
+            e.setBrightness(new Display.Brightness(15, 15));
+            e.setPersistent(false);
+            e.setViewRange(0.5f);
+            e.setTeleportDuration(2);
+            e.setTransformation(new Transformation(new Vector3f(), new AxisAngle4f(),
+                    new Vector3f(orbScale, orbScale, orbScale), new AxisAngle4f()));
+        });
     }
 
-    void resendPack(Player p) {
-        if (!usingOurPack()) {
-            msg(p, "&4&lBOND OF LIFE &8» &7No resource pack is configured. Set &cresource-pack.url &7or enable the built-in host.");
-            return;
-        }
-        packLoaded.remove(p.getUniqueId());
-        sendPack(p);
-        msg(p, "&4&lBOND OF LIFE &8» &7Sending the resource pack...");
+    private void removeOrbs(Bond b) {
+        for (ItemDisplay d : b.orbs) if (d.isValid()) d.remove();
+        b.orbs.clear();
+        b.orbKey = -1;
     }
 
-    private void sendPack(Player p) {
-        FileConfiguration cfg = plugin.getConfig();
-        String url = cfg.getString("resource-pack.url", "");
-        byte[] hash;
-        if (url != null && !url.isBlank()) {
-            url = url.trim();
-            hash = hex(cfg.getString("resource-pack.sha1", ""));
-        } else if (host != null) {
-            url = host.url(p);
-            hash = host.sha1();
-        } else {
-            return;
-        }
-        sentUrl.put(p.getUniqueId(), url);
-        p.setResourcePack(PACK_ID, url, hash, (Component) null, cfg.getBoolean("resource-pack.force", false));
-    }
-
-    private static byte[] hex(String s) {
-        if (s == null) return null;
-        s = s.trim();
-        if (s.length() != 40) return null;
-        byte[] out = new byte[20];
-        try {
-            for (int i = 0; i < 20; i++) out[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);
-        } catch (NumberFormatException e) {
-            return null;
-        }
-        return out;
-    }
-
-    private void showFake(Player p, Bond b) {
+    private void syncOrbs(Player p, Bond b) {
         double locked = b.hearts - b.hits / (double) HITS_PER_HEART;
-        int key = (int) Math.round(locked * 2);
-        if (b.cache == null || b.cacheKey != key) {
-            b.cache = FakeHearts.render(locked);
-            b.cacheKey = key;
+        int n = Math.min(MAX_ORBS, Math.max(0, (int) Math.ceil(locked - 1e-9)));
+        double frac = locked - Math.floor(locked + 1e-9);
+        boolean half = frac > 0.25 && frac < 0.75;
+        int key = n * 2 + (half ? 1 : 0);
+
+        int before = b.orbs.size();
+        b.orbs.removeIf(d -> !d.isValid());
+        if (b.orbKey == key && b.orbs.size() == n && before == n) return;
+
+        while (b.orbs.size() > n) {
+            ItemDisplay d = b.orbs.remove(b.orbs.size() - 1);
+            if (d.isValid()) d.remove();
         }
-        p.sendActionBar(b.cache);
+        while (b.orbs.size() < n) b.orbs.add(spawnOrb(p.getLocation().add(0, 1, 0), fullItem));
+        for (int i = 0; i < n; i++) {
+            b.orbs.get(i).setItemStack(i == n - 1 && half ? halfItem : fullItem);
+        }
+        b.orbKey = key;
     }
 
-    private void show(Player p, Bond b) {
-        if (fakeHeartsEnabled() && packLoaded.contains(p.getUniqueId())) {
-            showFake(p, b);
-            return;
+    private void orbit(Player p, Bond b) {
+        int n = b.orbs.size();
+        if (n == 0) return;
+        Location c = p.getLocation().add(0, 1.0, 0);
+        World w = c.getWorld();
+        double base = tickCount * 0.14;
+        double step = Math.PI * 2 / n;
+        for (int i = 0; i < n; i++) {
+            ItemDisplay d = b.orbs.get(i);
+            if (!d.isValid()) continue;
+            double a = base + i * step;
+            double y = Math.sin(base * 1.7 + i) * 0.15;
+            d.teleport(new Location(w, c.getX() + Math.cos(a) * orbRadius, c.getY() + y,
+                    c.getZ() + Math.sin(a) * orbRadius));
         }
-        int locked = (int) Math.ceil(b.hearts - 1e-9);
-        StringBuilder sb = new StringBuilder("&4&lBOND OF LIFE &8» &8");
-        for (int i = 0; i < Math.min(locked, 10); i++) sb.append("♥");
-        sb.append(" &c").append(fmt(b.hearts)).append("&7/").append(fmt(b.total)).append(" &8| &c")
-                .append(fmt(b.mult)).append("x &8| &7hits &c").append(b.hits).append("&7/").append(HITS_PER_HEART);
-        bar(p, sb.toString());
     }
 
     private void tick() {
         if (bonds.isEmpty()) return;
-        boolean refresh = (++tickCount & 1) == 0;
+        tickCount++;
         ThreadLocalRandom r = ThreadLocalRandom.current();
         Iterator<Map.Entry<UUID, Bond>> it = bonds.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<UUID, Bond> en = it.next();
             Player p = Bukkit.getPlayer(en.getKey());
+            Bond b = en.getValue();
             if (p == null || !p.isOnline() || p.isDead()) {
+                removeOrbs(b);
                 it.remove();
                 continue;
             }
-            Bond b = en.getValue();
             Location c = p.getLocation().add(0, 1, 0);
             for (int i = 0; i < RAYS; i++) {
                 b.rayRadius[i] += RAY_SPEED;
@@ -248,7 +266,8 @@ final class BondOfLifeAbility {
                 Location pt = c.clone().add(Math.cos(b.rayAngle[i]) * rad, b.rayHeight[i], Math.sin(b.rayAngle[i]) * rad);
                 p.getWorld().spawnParticle(Particle.DUST, pt, 1, 0, 0, 0, 0, DUST);
             }
-            if (refresh) show(p, b);
+            syncOrbs(p, b);
+            orbit(p, b);
         }
     }
 
@@ -259,11 +278,14 @@ final class BondOfLifeAbility {
             Bond b = bonds.get(p.getUniqueId());
             if (b == null) return;
             e.setCancelled(true);
+            RegainReason reason = e.getRegainReason();
+            boolean natural = reason == RegainReason.SATIATED || reason == RegainReason.REGEN;
+            if (natural && !plugin.getConfig().getBoolean("natural-regen-counts", false)) return;
             double bondHp = b.hearts * 2.0;
             double heal = e.getAmount();
             if (heal < bondHp) {
                 b.hearts = (bondHp - heal) / 2.0;
-                show(p, b);
+                syncOrbs(p, b);
                 return;
             }
             double excess = heal - bondHp;
@@ -301,40 +323,12 @@ final class BondOfLifeAbility {
                     return;
                 }
             }
-            show(a, b);
-        }
-
-        @EventHandler
-        public void onJoin(PlayerJoinEvent e) { sendPack(e.getPlayer()); }
-
-        @EventHandler
-        public void onPackStatus(PlayerResourcePackStatusEvent e) {
-            if (usingOurPack() && !PACK_ID.equals(e.getID())) return;
-            Player p = e.getPlayer();
-            UUID id = p.getUniqueId();
-            switch (e.getStatus()) {
-                case SUCCESSFULLY_LOADED -> {
-                    packLoaded.add(id);
-                    Bond b = bonds.get(id);
-                    if (b != null) show(p, b);
-                }
-                case DECLINED, DISCARDED -> packLoaded.remove(id);
-                case FAILED_DOWNLOAD, FAILED_RELOAD, INVALID_URL -> {
-                    packLoaded.remove(id);
-                    plugin.getLogger().warning(p.getName() + " could not load the resource pack (" + e.getStatus()
-                            + ") from " + sentUrl.getOrDefault(id, "?")
-                            + (host != null ? " - check that port " + host.port() + " is open to players." : ""));
-                }
-                default -> { }
-            }
+            syncOrbs(a, b);
         }
 
         @EventHandler
         public void onQuit(PlayerQuitEvent e) {
-            UUID id = e.getPlayer().getUniqueId();
-            bonds.remove(id);
-            packLoaded.remove(id);
-            sentUrl.remove(id);
+            dropBond(e.getPlayer().getUniqueId());
         }
 
         private Player attacker(EntityDamageByEntityEvent e) {

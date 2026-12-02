@@ -1,36 +1,35 @@
 # BondOfLife
 
-Standalone Paper plugin containing the Bond of Life ability.
+Standalone Paper plugin containing the Bond of Life ability. Requires Paper 1.21.4 or newer and the resource pack.
 
-Build: `gradle build` (or `./gradlew build` after running `gradle wrapper` once). The jar is `build/libs/BondOfLife-1.0.0.jar`; drop it in `plugins/`. The resource pack is built from `resource-pack/` and bundled inside the jar.
+Build: `gradle build`. The jar is `build/libs/BondOfLife-1.0.0.jar` and the pack is `build/generated/pack/BondOfLife-pack.zip`. Drop the jar in `plugins/`.
 
-Command: `/bondoflife` (alias `/bond`) activates it on yourself. `/bondoflife <player>` activates it on someone else. `/bondoflife pack` re-sends the resource pack to you.
+Command: `/bondoflife` (alias `/bond`) activates it on yourself. `/bondoflife <player>` activates it on someone else. `/bondoflife status` shows your bond.
 
 Permissions: `bondoflife.use` (default op), `bondoflife.others` (default op).
 
 ## How it works
 
-- While bonded the player cannot heal. Heals are absorbed by the bond instead; healing the bonded amount breaks it.
+- While bonded the player cannot heal. Natural regeneration is simply blocked and never counts against the bond, so taking damage does not break it. Other healing (golden apples, potions, regeneration effects, other plugins) is absorbed by the bond instead, and healing the bonded amount breaks it. Set `natural-regen-counts: true` to make natural regeneration count as healing too.
 - Every 2 hits dealt removes one bonded heart; the bond breaks when none are left.
 - Bonded hearts depend on players (including yourself, excluding spectators and dead players) within 10 blocks: 1 player = 3 hearts / 1.5x damage, 2-6 players = 6.5 hearts / 2x damage, 7 or more = 10 hearts / 3x damage.
 - Small dark red particles radiate outward from the bonded player.
 
 ## Locked hearts (resource pack)
 
-With the pack loaded, the bonded hearts are drawn as locked hearts on top of the vanilla health bar, filling from the right end. One hit shows the next heart as half unlocked.
-Players without the pack get a text heart bar in the actionbar instead, so if you only see text hearts the pack has not loaded.
+Each bonded heart is a locked heart item model that orbits the player. One hit turns the last heart into a half heart. The models are pack-defined (`bondoflife:locked_full` and `bondoflife:locked_half`), so the pack is required: players without it see missing-texture blocks.
 
-The plugin serves the pack itself:
+Set the pack in `server.properties` and restart:
 
-1. Open the TCP port set in `resource-pack.host.port` (default `8123`) on your server or host firewall.
-2. Start the server. Players are sent `http://<address they joined with>:8123/BondOfLife-pack.zip` when they join. If that address is wrong (proxies, odd setups), set `resource-pack.host.public-address`.
-3. If a player declined or it failed, they can run `/bondoflife pack`. Failures are logged to the console with the URL that was used.
+```
+resource-pack=https://github.com/imakidlitterly/BondOfLife/releases/download/<tag>/BondOfLife-pack.zip
+resource-pack-sha1=<SHA-1 from the release notes>
+require-resource-pack=true
+```
 
-Other options: set `resource-pack.url` (and `sha1`) to a pack you host elsewhere, such as the GitHub release asset, or set `resource-pack.host.enabled: false` and use `server.properties`.
+The plugin no longer hosts or sends the pack itself. Players who decline are kicked when `require-resource-pack` is true.
 
-Tuning: the vertical position is the `ascent` value (`-26`) in `resource-pack/assets/bondoflife/font/hud.json`. A smaller number moves the hearts down, a larger one moves them up. Set `fake-hearts: false` to always use the text hearts.
-
-The overlay assumes the standard 10-heart health row (20 max health). The actionbar draws a faint dark backdrop behind its text; this layout keeps it to a few pixels wide, and setting Text Background Opacity to 0% removes it.
+Tuning (`config.yml`): `orbs.radius` is the orbit distance in blocks and `orbs.scale` is the size of each heart.
 
 ## GitHub Actions
 
