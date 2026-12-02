@@ -184,7 +184,7 @@ final class BondOfLifeAbility {
             return;
         }
         sentUrl.put(p.getUniqueId(), url);
-        p.setResourcePack(PACK_ID, url, hash, null, cfg.getBoolean("resource-pack.force", false));
+        p.setResourcePack(PACK_ID, url, hash, (Component) null, cfg.getBoolean("resource-pack.force", false));
     }
 
     private static byte[] hex(String s) {
