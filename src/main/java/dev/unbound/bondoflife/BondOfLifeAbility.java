@@ -7,8 +7,10 @@ import org.bukkit.Color;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Particle;
+import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -21,10 +23,10 @@ import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent;
-import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -37,7 +39,7 @@ final class BondOfLifeAbility {
     private static final double RADIUS = 10.0;
     private static final int HITS_PER_HEART = 2;
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
-    private static final UUID PACK_ID = UUID.nameUUIDFromBytes("bondoflife-pack".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    private static final UUID PACK_ID = UUID.nameUUIDFromBytes("bondoflife-pack".getBytes(StandardCharsets.UTF_8));
     private static final Particle.DustOptions DUST = new Particle.DustOptions(Color.fromRGB(150, 10, 10), 0.6f);
 
     private static final class Bond {
@@ -55,16 +57,27 @@ final class BondOfLifeAbility {
     private final Set<UUID> packLoaded = new HashSet<>();
     private BukkitTask task;
 
-    BondOfLifeAbility(JavaPlugin plugin) { this.plugin = plugin; }
+    BondOfLifeAbility(JavaPlugin plugin) {
+        this.plugin = plugin;
+    }
 
-    private static Component c(String s) { return LEGACY.deserialize(s); }
+    private static Component c(String s) {
+        return LEGACY.deserialize(s);
+    }
 
-    private static void msg(Player p, String s) { p.sendMessage(c(s)); }
+    private static void msg(Player p, String s) {
+        p.sendMessage(c(s));
+    }
 
-    private static void bar(Player p, String s) { p.sendActionBar(c(s)); }
+    private static void bar(Player p, String s) {
+        p.sendActionBar(c(s));
+    }
 
     private static void sound(Location l, String key, float vol, float pitch) {
-        l.getWorld().playSound(l, key, vol, pitch);
+        World world = l.getWorld();
+        if (world != null) {
+            world.playSound(l, key, vol, pitch);
+        }
     }
 
     void start() {
@@ -78,9 +91,13 @@ final class BondOfLifeAbility {
         packLoaded.clear();
     }
 
-    void cleanup(Player p) { bonds.remove(p.getUniqueId()); }
+    void cleanup(Player p) {
+        bonds.remove(p.getUniqueId());
+    }
 
-    boolean active(Player p) { return bonds.containsKey(p.getUniqueId()); }
+    boolean active(Player p) {
+        return bonds.containsKey(p.getUniqueId());
+    }
 
     boolean activate(Player p) {
         if (active(p)) {
@@ -119,7 +136,10 @@ final class BondOfLifeAbility {
         if (b == null) return;
         sound(p.getLocation(), "entity.player.levelup", 0.8f, 0.6f);
         sound(p.getLocation(), "block.glass.break", 1f, 0.7f);
-        p.getWorld().spawnParticle(Particle.HEART, p.getLocation().add(0, 1.2, 0), 8, 0, 0, 0, 0.02);
+        World world = p.getWorld();
+        if (world != null) {
+            world.spawnParticle(Particle.HEART, p.getLocation().add(0, 1.2, 0), 8, 0, 0, 0, 0.02);
+        }
         msg(p, "&4&lBOND OF LIFE &8» &aBroken &7(" + why + ")");
         bar(p, "&4&lBOND OF LIFE &8» &aBroken");
     }
@@ -146,8 +166,13 @@ final class BondOfLifeAbility {
         FileConfiguration cfg = plugin.getConfig();
         String url = cfg.getString("resource-pack.url", "");
         if (url == null || url.isBlank()) return;
-        p.setResourcePack(PACK_ID, url.trim(), hex(cfg.getString("resource-pack.sha1", "")), null,
-                cfg.getBoolean("resource-pack.force", false));
+        p.setResourcePack(
+                PACK_ID,
+                url.trim(),
+                hex(cfg.getString("resource-pack.sha1", "")),
+                (Component) null,
+                cfg.getBoolean("resource-pack.force", false)
+        );
     }
 
     private static byte[] hex(String s) {
@@ -156,7 +181,9 @@ final class BondOfLifeAbility {
         if (s.length() != 40) return null;
         byte[] out = new byte[20];
         try {
-            for (int i = 0; i < 20; i++) out[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);
+            for (int i = 0; i < 20; i++) {
+                out[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);
+            }
         } catch (NumberFormatException e) {
             return null;
         }
@@ -179,7 +206,7 @@ final class BondOfLifeAbility {
     private void tick() {
         if (bonds.isEmpty()) return;
         ThreadLocalRandom r = ThreadLocalRandom.current();
-        Iterator<Map.Entry<UUID, Bond>> it = bonds.entrySet().iterator();
+        Iterator> it = bonds.entrySet().iterator();
         while (it.hasNext()) {
             Map.Entry<UUID, Bond> en = it.next();
             Player p = Bukkit.getPlayer(en.getKey());
@@ -187,16 +214,18 @@ final class BondOfLifeAbility {
                 it.remove();
                 continue;
             }
+            World world = p.getWorld();
+            if (world == null) continue;
             Bond b = en.getValue();
             b.phase += 0.35;
             if (b.phase > 1.0) b.phase -= 1.0;
-            Location c = p.getLocation().add(0, 1, 0);
+            Location center = p.getLocation().add(0, 1, 0);
             for (int i = 0; i < 3; i++) {
                 double a = r.nextDouble(Math.PI * 2);
                 double rad = 0.35 + b.phase * 0.9;
                 double y = r.nextDouble(-0.8, 0.8);
-                Location pt = c.clone().add(Math.cos(a) * rad, y, Math.sin(a) * rad);
-                p.getWorld().spawnParticle(Particle.DUST, pt, 1, 0, 0, 0, 0, DUST);
+                Location pt = center.clone().add(Math.cos(a) * rad, y, Math.sin(a) * rad);
+                world.spawnParticle(Particle.DUST, pt, 1, 0, 0, 0, 0, DUST);
             }
             show(p, b);
         }
@@ -255,7 +284,9 @@ final class BondOfLifeAbility {
         }
 
         @EventHandler
-        public void onJoin(PlayerJoinEvent e) { sendPack(e.getPlayer()); }
+        public void onJoin(PlayerJoinEvent e) {
+            sendPack(e.getPlayer());
+        }
 
         @EventHandler
         public void onPackStatus(PlayerResourcePackStatusEvent e) {
