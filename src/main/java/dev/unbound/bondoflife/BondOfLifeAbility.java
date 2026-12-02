@@ -148,7 +148,6 @@ final class BondOfLifeAbility {
         String url = cfg.getString("resource-pack.url", "");
         if (url == null || url.isBlank()) return;
         p.setResourcePack(PACK_ID, url.trim(), hex(cfg.getString("resource-pack.sha1", "")), (Component) null,
-        cfg.getBoolean("resource-pack.force", false));
                 cfg.getBoolean("resource-pack.force", false));
     }
 
