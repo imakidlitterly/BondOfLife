@@ -1,15 +1,20 @@
-name: Release
+name: Build
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -27,7 +32,7 @@ jobs:
           gradle-version: 8.10.2
 
       - name: Build plugin
-        run: gradle build --no-daemon -PpluginVersion="${GITHUB_REF_NAME#v}"
+        run: gradle build --no-daemon
 
       - name: Zip resource pack
         run: |
@@ -35,16 +40,16 @@ jobs:
           cd resource-pack
           zip -r ../build/pack/BondOfLife-pack.zip .
 
-      - name: Hash resource pack
-        id: sha
-        run: echo "sha1=$(sha1sum build/pack/BondOfLife-pack.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
+      - name: Upload plugin jar
+        uses: actions/upload-artifact@v4
         with:
-          generate_release_notes: true
-          body: |
-            Resource pack SHA-1: `${{ steps.sha.outputs.sha1 }}`
-          files: |
-            build/libs/BondOfLife-*.jar
-            build/pack/BondOfLife-pack.zip
+          name: BondOfLife-plugin
+          path: build/libs/BondOfLife-*.jar
+          if-no-files-found: error
+
+      - name: Upload resource pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: BondOfLife-pack
+          path: build/pack/BondOfLife-pack.zip
+          if-no-files-found: error
