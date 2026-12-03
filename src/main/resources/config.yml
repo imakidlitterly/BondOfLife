@@ -6,6 +6,6 @@ hud:
   reduce-max-health: true
 
 orbs:
-  enabled: false
+  enabled: true
   radius: 1.2
   scale: 0.4
