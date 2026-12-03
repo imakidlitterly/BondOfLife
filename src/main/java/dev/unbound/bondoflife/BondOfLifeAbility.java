@@ -1,6 +1,5 @@
 package dev.unbound.bondoflife;
 
-import dev.unbound.bondoflife.FakeHearts;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -20,7 +19,6 @@ import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
@@ -54,7 +52,6 @@ final class BondOfLifeAbility {
     private static final double RAY_SPEED = 0.12;
     private static final int MAX_ORBS = 10;
     private static final String NAMESPACE = "bondoflife";
-    private static final NamespacedKey LOCK_KEY = new NamespacedKey(NAMESPACE, "locked_hearts");
     private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
     private static final Particle.DustOptions DUST = new Particle.DustOptions(Color.fromRGB((int)150, (int)10, (int)10), 0.5f);
     private final JavaPlugin plugin;
@@ -62,10 +59,8 @@ final class BondOfLifeAbility {
     private BukkitTask task;
     private int tickCount;
     private boolean hudOn;
+    private HealthHud hud;
     private boolean orbsOn;
-    private boolean reduceMax;
-    private boolean healBreaks;
-    private boolean blockAbsorb;
     private boolean countMobs;
     private boolean hostileOnly;
     private double orbRadius;
@@ -103,11 +98,8 @@ final class BondOfLifeAbility {
 
     void start() {
         this.hudOn = this.plugin.getConfig().getBoolean("hud.enabled", true);
-        this.reduceMax = this.hudOn && this.plugin.getConfig().getBoolean("hud.reduce-max-health", true);
-        this.healBreaks = this.plugin.getConfig().getBoolean("heal-breaks-bond", false);
         this.countMobs = this.plugin.getConfig().getBoolean("tier.count-mobs", true);
         this.hostileOnly = this.plugin.getConfig().getBoolean("tier.hostile-only", false);
-        this.blockAbsorb = this.reduceMax && this.plugin.getConfig().getBoolean("hud.block-absorption", true);
         this.orbsOn = this.plugin.getConfig().getBoolean("orbs.enabled", false);
         this.orbRadius = this.plugin.getConfig().getDouble("orbs.radius", 1.2);
         this.orbScale = (float)this.plugin.getConfig().getDouble("orbs.scale", 0.4);
@@ -115,15 +107,21 @@ final class BondOfLifeAbility {
         this.halfItem = BondOfLifeAbility.model("locked_half");
         Bukkit.getPluginManager().registerEvents((Listener)new Hooks(), (Plugin)this.plugin);
         this.task = Bukkit.getScheduler().runTaskTimer((Plugin)this.plugin, this::tick, 2L, 2L);
+        if (this.hudOn) {
+            this.hud = new HealthHud(this.plugin, this);
+            this.hud.start();
+        }
     }
 
     void shutdown() {
         if (this.task != null) {
             this.task.cancel();
         }
-        for (Map.Entry<UUID, Bond> en : this.bonds.entrySet()) {
-            this.removeOrbs(en.getValue());
-            this.releaseLock(en.getKey(), en.getValue(), true);
+        if (this.hud != null) {
+            this.hud.stop();
+        }
+        for (Bond b : this.bonds.values()) {
+            this.removeOrbs(b);
         }
         this.bonds.clear();
     }
@@ -140,7 +138,6 @@ final class BondOfLifeAbility {
         Bond b = this.bonds.remove(id);
         if (b != null) {
             this.removeOrbs(b);
-            this.releaseLock(id, b, true);
         }
         return b;
     }
@@ -184,7 +181,6 @@ final class BondOfLifeAbility {
         BondOfLifeAbility.sound(p.getLocation(), "block.beacon.activate", 1.0f, 0.6f);
         BondOfLifeAbility.msg(p, "&4&lBOND OF LIFE &8\u00bb &c" + BondOfLifeAbility.fmt(b.hearts) + " &7hearts bonded &8| &c" + BondOfLifeAbility.fmt(b.mult) + "x &7damage");
         this.syncOrbs(p, b);
-        this.show(p, b);
         return true;
     }
 
@@ -209,67 +205,12 @@ final class BondOfLifeAbility {
         BondOfLifeAbility.msg(p, "&4&lBOND OF LIFE &8\u00bb &7Bond: " + (String)(b == null ? "&cnone" : "&a" + BondOfLifeAbility.fmt(b.hearts) + "/" + BondOfLifeAbility.fmt(b.total) + " hearts, " + BondOfLifeAbility.fmt(b.mult) + "x damage, hits " + b.hits + "/2"));
     }
 
-    private void show(Player p, Bond b) {
-        if (!this.hudOn) {
-            return;
+    double lockedHp(Player p) {
+        Bond b = this.bonds.get(p.getUniqueId());
+        if (b == null) {
+            return 0.0;
         }
-        double locked = b.hearts - (double)b.hits / 2.0;
-        int key = (int)Math.round(locked * 2.0);
-        if (b.lockKey != key) {
-            b.lockKey = key;
-            this.applyLock(p, b);
-        }
-        if (b.cache == null || b.cacheKey != key) {
-            b.cache = FakeHearts.render(locked);
-            b.cacheKey = key;
-        }
-        p.sendActionBar(b.cache);
-    }
-
-    private static void clearLock(AttributeInstance max) {
-        for (AttributeModifier m : new ArrayList<AttributeModifier>(max.getModifiers())) {
-            if (LOCK_KEY.equals(m.getKey())) {
-                max.removeModifier(m);
-            }
-        }
-    }
-
-    private void applyLock(Player p, Bond b) {
-        if (!this.reduceMax) {
-            return;
-        }
-        AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
-        if (max == null) {
-            return;
-        }
-        BondOfLifeAbility.clearLock(max);
-        double locked = b.hearts - (double)b.hits / 2.0;
-        double room = Math.max(0.0, max.getValue() - 2.0);
-        double amount = -Math.min(Math.max(0.0, locked * 2.0), room);
-        double before = p.getHealth();
-        if (amount < 0.0) {
-            max.addTransientModifier(new AttributeModifier(LOCK_KEY, amount, AttributeModifier.Operation.ADD_NUMBER));
-        }
-        double after = p.getHealth();
-        if (before > after) {
-            b.taken += before - after;
-        }
-    }
-
-    private void releaseLock(UUID id, Bond b, boolean restore) {
-        Player p = Bukkit.getPlayer(id);
-        if (p == null) {
-            return;
-        }
-        AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
-        if (max == null) {
-            return;
-        }
-        BondOfLifeAbility.clearLock(max);
-        if (restore && b.taken > 0.0 && !p.isDead()) {
-            p.setHealth(Math.min(max.getValue(), p.getHealth() + b.taken));
-        }
-        b.taken = 0.0;
+        return Math.max(0.0, (b.hearts - (double)b.hits / 2.0) * 2.0);
     }
 
     private ItemDisplay spawnOrb(Location at, ItemStack item) {
@@ -347,7 +288,7 @@ final class BondOfLifeAbility {
         if (this.bonds.isEmpty()) {
             return;
         }
-        boolean refresh = (++this.tickCount & 1) == 0;
+        ++this.tickCount;
         ThreadLocalRandom r = ThreadLocalRandom.current();
         Iterator<Map.Entry<UUID, Bond>> it = this.bonds.entrySet().iterator();
         while (it.hasNext()) {
@@ -356,7 +297,6 @@ final class BondOfLifeAbility {
             Bond b = en.getValue();
             if (p == null || !p.isOnline() || p.isDead()) {
                 this.removeOrbs(b);
-                this.releaseLock(en.getKey(), b, false);
                 it.remove();
                 continue;
             }
@@ -373,13 +313,8 @@ final class BondOfLifeAbility {
                 Location pt = c.clone().add(Math.cos(b.rayAngle[i]) * rad, b.rayHeight[i], Math.sin(b.rayAngle[i]) * rad);
                 p.getWorld().spawnParticle(Particle.DUST, pt, 1, 0.0, 0.0, 0.0, 0.0, (Object)DUST);
             }
-            if (this.blockAbsorb && p.getAbsorptionAmount() > 0.0) {
-                p.setAbsorptionAmount(0.0);
-            }
             this.syncOrbs(p, b);
             this.orbit(p, b);
-            if (!refresh) continue;
-            this.show(p, b);
         }
     }
 
@@ -390,36 +325,26 @@ final class BondOfLifeAbility {
 
         @EventHandler(priority=EventPriority.HIGH, ignoreCancelled=true)
         public void onHeal(EntityRegainHealthEvent e) {
-            boolean natural;
             Entity entity = e.getEntity();
             if (!(entity instanceof Player)) {
                 return;
             }
             Player p = (Player)entity;
             Bond b = BondOfLifeAbility.this.bonds.get(p.getUniqueId());
-            if (b == null || !BondOfLifeAbility.this.healBreaks) {
+            if (b == null) {
                 return;
             }
-            e.setCancelled(true);
-            EntityRegainHealthEvent.RegainReason reason = e.getRegainReason();
-            boolean bl = natural = reason == EntityRegainHealthEvent.RegainReason.SATIATED || reason == EntityRegainHealthEvent.RegainReason.REGEN;
-            if (natural && !BondOfLifeAbility.this.plugin.getConfig().getBoolean("natural-regen-counts", false)) {
+            AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
+            double full = max == null ? 20.0 : max.getValue();
+            double locked = b.hearts - (double)b.hits / 2.0;
+            double cap = Math.max(0.0, full - locked * 2.0);
+            double room = cap - p.getHealth();
+            if (room <= 1.0E-9) {
+                e.setCancelled(true);
                 return;
             }
-            double bondHp = b.hearts * 2.0;
-            double heal = e.getAmount();
-            if (heal < bondHp) {
-                b.hearts = (bondHp - heal) / 2.0;
-                BondOfLifeAbility.this.syncOrbs(p, b);
-                BondOfLifeAbility.this.show(p, b);
-                return;
-            }
-            double excess = heal - bondHp;
-            BondOfLifeAbility.this.breakBond(p, "healed");
-            if (excess > 0.0) {
-                AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
-                double cap = max == null ? 20.0 : max.getValue();
-                p.setHealth(Math.min(cap, p.getHealth() + excess));
+            if (e.getAmount() > room) {
+                e.setAmount(room);
             }
         }
 
@@ -460,7 +385,6 @@ final class BondOfLifeAbility {
                 }
             }
             BondOfLifeAbility.this.syncOrbs(a, b);
-            BondOfLifeAbility.this.show(a, b);
         }
 
         @EventHandler
@@ -488,8 +412,6 @@ final class BondOfLifeAbility {
         int hits;
         int orbKey = -1;
         int cacheKey = Integer.MIN_VALUE;
-        int lockKey = Integer.MIN_VALUE;
-        double taken;
         Component cache;
         final List<ItemDisplay> orbs = new ArrayList<ItemDisplay>();
         final double[] rayAngle = new double[3];
