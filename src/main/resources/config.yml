@@ -1,6 +1,10 @@
 natural-regen-counts: false
 heal-breaks-bond: false
 
+tier:
+  count-mobs: true
+  hostile-only: false
+
 hud:
   enabled: true
   reduce-max-health: true
