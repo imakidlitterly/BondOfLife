@@ -24,7 +24,9 @@ import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Enemy;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
@@ -64,6 +66,8 @@ final class BondOfLifeAbility {
     private boolean reduceMax;
     private boolean healBreaks;
     private boolean blockAbsorb;
+    private boolean countMobs;
+    private boolean hostileOnly;
     private double orbRadius;
     private float orbScale;
     private ItemStack fullItem;
@@ -101,6 +105,8 @@ final class BondOfLifeAbility {
         this.hudOn = this.plugin.getConfig().getBoolean("hud.enabled", true);
         this.reduceMax = this.hudOn && this.plugin.getConfig().getBoolean("hud.reduce-max-health", true);
         this.healBreaks = this.plugin.getConfig().getBoolean("heal-breaks-bond", false);
+        this.countMobs = this.plugin.getConfig().getBoolean("tier.count-mobs", true);
+        this.hostileOnly = this.plugin.getConfig().getBoolean("tier.hostile-only", false);
         this.blockAbsorb = this.reduceMax && this.plugin.getConfig().getBoolean("hud.block-absorption", true);
         this.orbsOn = this.plugin.getConfig().getBoolean("orbs.enabled", false);
         this.orbRadius = this.plugin.getConfig().getDouble("orbs.radius", 1.2);
@@ -148,6 +154,15 @@ final class BondOfLifeAbility {
         for (Player o : p.getWorld().getNearbyPlayers(p.getLocation(), 10.0)) {
             if (o.getGameMode() == GameMode.SPECTATOR || o.isDead()) continue;
             ++count;
+        }
+        if (this.countMobs) {
+            Location here = p.getLocation();
+            for (Entity en : p.getWorld().getNearbyEntities(here, 10.0, 10.0, 10.0)) {
+                if (!(en instanceof Mob) || !en.isValid() || ((Mob)en).isDead()) continue;
+                if (this.hostileOnly && !(en instanceof Enemy)) continue;
+                if (en.getLocation().distanceSquared(here) > 100.0) continue;
+                ++count;
+            }
         }
         if (!p.getGameMode().equals((Object)GameMode.SPECTATOR) && count == 0) {
             count = 1;
