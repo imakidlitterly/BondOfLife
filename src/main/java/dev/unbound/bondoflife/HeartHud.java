@@ -2,6 +2,7 @@ package dev.unbound.bondoflife;
 
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.ShadowColor;
 
 final class HeartHud {
     static final Key FONT = Key.key("bondoflife", "hud");
@@ -49,7 +50,7 @@ final class HeartHud {
             shift(sb, -HEART_STEP * count);
         }
         shift(sb, ROW_LEFT);
-        return Component.text(sb.toString()).font(FONT);
+        return Component.text(sb.toString()).font(FONT).shadowColor(ShadowColor.none());
     }
 
     private static int half(int k, int hp, int maxHp, int bondStart) {
