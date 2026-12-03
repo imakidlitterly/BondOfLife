@@ -1,4 +1,5 @@
 natural-regen-counts: false
+heal-breaks-bond: false
 
 hud:
   enabled: true
