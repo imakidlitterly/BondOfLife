@@ -62,6 +62,7 @@ final class BondOfLifeAbility {
     private boolean hudOn;
     private boolean orbsOn;
     private boolean reduceMax;
+    private boolean healBreaks;
     private double orbRadius;
     private float orbScale;
     private ItemStack fullItem;
@@ -98,6 +99,7 @@ final class BondOfLifeAbility {
     void start() {
         this.hudOn = this.plugin.getConfig().getBoolean("hud.enabled", true);
         this.reduceMax = this.hudOn && this.plugin.getConfig().getBoolean("hud.reduce-max-health", true);
+        this.healBreaks = this.plugin.getConfig().getBoolean("heal-breaks-bond", false);
         this.orbsOn = this.plugin.getConfig().getBoolean("orbs.enabled", false);
         this.orbRadius = this.plugin.getConfig().getDouble("orbs.radius", 1.2);
         this.orbScale = (float)this.plugin.getConfig().getDouble("orbs.scale", 0.4);
@@ -375,7 +377,7 @@ final class BondOfLifeAbility {
             }
             Player p = (Player)entity;
             Bond b = BondOfLifeAbility.this.bonds.get(p.getUniqueId());
-            if (b == null) {
+            if (b == null || !BondOfLifeAbility.this.healBreaks) {
                 return;
             }
             e.setCancelled(true);
