@@ -4,8 +4,9 @@ heal-breaks-bond: false
 hud:
   enabled: true
   reduce-max-health: true
+  block-absorption: true
 
 orbs:
-  enabled: true
+  enabled: false
   radius: 1.2
   scale: 0.4
