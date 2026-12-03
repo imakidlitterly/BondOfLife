@@ -12,30 +12,28 @@ final class FakeHearts {
     private static final int GLYPH_ADVANCE = 10;
     private static final int SLOTS = 10;
     private static final int ROW_LEFT = 91;
-    private static final int GAP = 3;
 
     private FakeHearts() {
     }
 
     static Component render(double locked) {
-        StringBuilder glyphs = new StringBuilder();
+        StringBuilder sb = new StringBuilder();
+        shift(sb, -ROW_LEFT);
+        int used = 0;
         for (int i = 0; i < SLOTS; ++i) {
             double overlap = Math.min(1.0, Math.max(0.0, (double) (i + 1) - (SLOTS - locked)));
             if (overlap >= 0.99) {
-                glyphs.append(LOCKED);
+                sb.append(LOCKED);
+                shift(sb, HEART_STEP - GLYPH_ADVANCE);
             } else if (overlap >= 0.49) {
-                glyphs.append(LOCKED_HALF);
+                sb.append(LOCKED_HALF);
+                shift(sb, HEART_STEP - GLYPH_ADVANCE);
+            } else {
+                shift(sb, HEART_STEP);
             }
+            used += HEART_STEP;
         }
-        int n = glyphs.length();
-        StringBuilder sb = new StringBuilder();
-        int start = -(ROW_LEFT + GAP + HEART_STEP * n);
-        shift(sb, start);
-        for (int i = 0; i < n; ++i) {
-            sb.append(glyphs.charAt(i));
-            shift(sb, HEART_STEP - GLYPH_ADVANCE);
-        }
-        shift(sb, -(start + HEART_STEP * n));
+        shift(sb, ROW_LEFT - used);
         return Component.text(sb.toString()).font(FONT);
     }
 
