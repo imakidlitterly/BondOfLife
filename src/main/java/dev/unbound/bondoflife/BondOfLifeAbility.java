@@ -63,6 +63,7 @@ final class BondOfLifeAbility {
     private boolean orbsOn;
     private boolean reduceMax;
     private boolean healBreaks;
+    private boolean blockAbsorb;
     private double orbRadius;
     private float orbScale;
     private ItemStack fullItem;
@@ -100,6 +101,7 @@ final class BondOfLifeAbility {
         this.hudOn = this.plugin.getConfig().getBoolean("hud.enabled", true);
         this.reduceMax = this.hudOn && this.plugin.getConfig().getBoolean("hud.reduce-max-health", true);
         this.healBreaks = this.plugin.getConfig().getBoolean("heal-breaks-bond", false);
+        this.blockAbsorb = this.reduceMax && this.plugin.getConfig().getBoolean("hud.block-absorption", true);
         this.orbsOn = this.plugin.getConfig().getBoolean("orbs.enabled", false);
         this.orbRadius = this.plugin.getConfig().getDouble("orbs.radius", 1.2);
         this.orbScale = (float)this.plugin.getConfig().getDouble("orbs.scale", 0.4);
@@ -355,6 +357,9 @@ final class BondOfLifeAbility {
                 double rad = b.rayRadius[i];
                 Location pt = c.clone().add(Math.cos(b.rayAngle[i]) * rad, b.rayHeight[i], Math.sin(b.rayAngle[i]) * rad);
                 p.getWorld().spawnParticle(Particle.DUST, pt, 1, 0.0, 0.0, 0.0, 0.0, (Object)DUST);
+            }
+            if (this.blockAbsorb && p.getAbsorptionAmount() > 0.0) {
+                p.setAbsorptionAmount(0.0);
             }
             this.syncOrbs(p, b);
             this.orbit(p, b);
