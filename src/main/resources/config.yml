@@ -1,5 +1,10 @@
 natural-regen-counts: false
 
+hud:
+  enabled: true
+  reduce-max-health: true
+
 orbs:
+  enabled: false
   radius: 1.2
   scale: 0.4
