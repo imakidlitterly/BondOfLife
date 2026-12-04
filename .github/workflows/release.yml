@@ -1,9 +1,11 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version tag, for example v1.1.0
+        required: true
 
 permissions:
   contents: write
@@ -32,6 +34,7 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
         run: |
           JAR=$(ls build/libs/BondOfLife-*.jar | grep -v -e plain -e sources -e javadoc | head -n 1)
-          gh release create "$GITHUB_REF_NAME" "$JAR" --title "Bond of Life $GITHUB_REF_NAME" --generate-notes
+          gh release create "$VERSION" "$JAR" --target "$GITHUB_SHA" --title "Bond of Life $VERSION" --generate-notes
