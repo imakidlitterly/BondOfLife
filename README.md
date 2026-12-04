@@ -46,16 +46,16 @@ This is a different ability from the normal Bond of Life, so it doesn't use the 
 
 **Mode 2** (`/bond dual 2`)
 
-- All 10 hearts are bonded instantly, so you can't heal.
-- A 5 second timer starts, and you can't use your ability again until it's over.
-- After the 5 seconds, use `/bond dash` for a big purple AoE circle that spreads out from you (8 blocks) and deals 7 hearts of damage once.
-- Using it ends the bond. If you don't use it within 15 seconds after the timer ends, it expires.
+- All 10 hearts are bonded instantly, so you cannot heal.
+- A 5 second timer starts, and you cant use your ability again until it is over.
+- After the 5 seconds, use `/bond dash` for a big purple AOE circle that spreads out from you (8 blocks) and deals 7 hearts of damage once.
+- Using it ends the bond. If you dont use the ability within 15 seconds after the timer ends, it expires.
 
 ## Resource pack
 
 The plugin creates a new health bar by using a custom font, so yes the pack is necessary and required. Since the pack hides the vanilla hearts and the plugin creates/makes the red hearts, absorption hearts and the locked hearts in their place. The red, absorption and bonded hearts all use custom art.
 
-Players without the pack loaded keep the normal vanilla hearts and don't see the locked hearts, and they may see missing-character boxes in the action bar. The bond will still work for them and can only see if they type `/bond status`
+Players without the pack loaded keep the normal vanilla hearts and dont see the locked hearts, and they may see missing-character boxes in the action bar. The bond will still work for them and can only see if they type `/bond status`
 
 Set the pack in `server.properties` and restart:
 
