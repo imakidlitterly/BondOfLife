@@ -37,4 +37,4 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           JAR=$(ls build/libs/BondOfLife-*.jar | grep -v -e plain -e sources -e javadoc | head -n 1)
-          gh release create "$VERSION" "$JAR" --target "$GITHUB_SHA" --title "Bond of Life $VERSION" --generate-notes
+          gh release create "$VERSION" "$JAR" build/generated/pack/BondOfLife-pack.zip --target "$GITHUB_SHA" --title "Bond of Life $VERSION" --generate-notes
