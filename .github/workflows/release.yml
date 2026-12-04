@@ -27,18 +27,11 @@ jobs:
           gradle-version: current
 
       - name: Build plugin
-        run: gradle build --no-daemon -PpluginVersion="${GITHUB_REF_NAME#v}"
-
-      - name: Hash resource pack
-        id: sha
-        run: echo "sha1=$(sha1sum build/generated/pack/BondOfLife-pack.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        run: gradle build --no-daemon
 
       - name: Publish release
-        uses: softprops/action-gh-release@v3
-        with:
-          generate_release_notes: true
-          body: |
-            Resource pack SHA-1: `${{ steps.sha.outputs.sha1 }}`
-          files: |
-            build/libs/BondOfLife-*.jar
-            build/generated/pack/BondOfLife-pack.zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          JAR=$(ls build/libs/BondOfLife-*.jar | grep -v -e plain -e sources -e javadoc | head -n 1)
+          gh release create "$GITHUB_REF_NAME" "$JAR" --title "Bond of Life $GITHUB_REF_NAME" --generate-notes
