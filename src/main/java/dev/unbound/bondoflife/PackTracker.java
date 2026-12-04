@@ -1,24 +1,31 @@
 package dev.unbound.bondoflife;
 
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 
-import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-
 final class PackTracker implements Listener {
+
     private static final Set<UUID> LOADED = ConcurrentHashMap.newKeySet();
 
-    static boolean loaded(Player p) {
-        return LOADED.contains(p.getUniqueId());
+    private static volatile boolean requirePack = true;
+
+    static void setRequirePack(boolean value) {
+        requirePack = value;
     }
 
-    static void markLoaded(Player p) {
-        LOADED.add(p.getUniqueId());
+    static boolean loaded(Player player) {
+        return !requirePack || LOADED.contains(player.getUniqueId());
+    }
+
+    static void markLoaded(Player player) {
+        LOADED.add(player.getUniqueId());
     }
 
     static void clear() {
@@ -26,9 +33,9 @@ final class PackTracker implements Listener {
     }
 
     @EventHandler
-    public void onStatus(PlayerResourcePackStatusEvent e) {
-        UUID id = e.getPlayer().getUniqueId();
-        switch (e.getStatus()) {
+    public void onStatus(PlayerResourcePackStatusEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        switch (event.getStatus()) {
             case SUCCESSFULLY_LOADED -> LOADED.add(id);
             case DECLINED, DISCARDED, FAILED_DOWNLOAD, FAILED_RELOAD, INVALID_URL -> LOADED.remove(id);
             default -> { }
@@ -36,7 +43,7 @@ final class PackTracker implements Listener {
     }
 
     @EventHandler
-    public void onQuit(PlayerQuitEvent e) {
-        LOADED.remove(e.getPlayer().getUniqueId());
+    public void onQuit(PlayerQuitEvent event) {
+        LOADED.remove(event.getPlayer().getUniqueId());
     }
 }
