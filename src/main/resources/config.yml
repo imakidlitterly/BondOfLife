@@ -1,16 +1,30 @@
-natural-regen-counts: false
-heal-breaks-bond: false
-
 tier:
   count-mobs: true
   hostile-only: false
 
 hud:
   enabled: true
-  reduce-max-health: true
-  block-absorption: true
 
 orbs:
   enabled: false
   radius: 1.2
   scale: 0.4
+
+dual:
+  mode1:
+    duration-seconds: 25
+    max-hearts: 5
+    min-hearts-to-dash: 2
+    strong-hit-charge: 0.9
+    dash-ticks: 6
+    dash-speed: 1.4
+    dash-damage:
+      2: 1.0
+      3: 1.5
+      4: 2.0
+      5: 3.5
+  mode2:
+    charge-seconds: 5
+    ready-seconds: 15
+    radius: 8
+    damage-hearts: 7
