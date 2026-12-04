@@ -4,6 +4,7 @@ tier:
 
 hud:
   enabled: true
+  require-pack: false
 
 orbs:
   enabled: false
