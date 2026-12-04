@@ -60,6 +60,7 @@ final class BondOfLifeAbility {
     private int tickCount;
     private boolean hudOn;
     private HealthHud hud;
+    private DualBond dual;
     private boolean orbsOn;
     private boolean countMobs;
     private boolean hostileOnly;
@@ -107,10 +108,16 @@ final class BondOfLifeAbility {
         this.halfItem = BondOfLifeAbility.model("locked_half");
         Bukkit.getPluginManager().registerEvents((Listener)new Hooks(), (Plugin)this.plugin);
         this.task = Bukkit.getScheduler().runTaskTimer((Plugin)this.plugin, this::tick, 2L, 2L);
+        this.dual = new DualBond(this.plugin, this);
+        this.dual.start();
         if (this.hudOn) {
             this.hud = new HealthHud(this.plugin, this);
             this.hud.start();
         }
+    }
+
+    DualBond dual() {
+        return this.dual;
     }
 
     void shutdown() {
@@ -119,6 +126,9 @@ final class BondOfLifeAbility {
         }
         if (this.hud != null) {
             this.hud.stop();
+        }
+        if (this.dual != null) {
+            this.dual.shutdown();
         }
         for (Bond b : this.bonds.values()) {
             this.removeOrbs(b);
@@ -143,6 +153,10 @@ final class BondOfLifeAbility {
     }
 
     boolean activate(Player p) {
+        if (this.dual != null && this.dual.active(p)) {
+            BondOfLifeAbility.msg(p, "&4&lBOND OF LIFE &8» &7Your dual bond is &calready active&7.");
+            return false;
+        }
         if (this.active(p)) {
             BondOfLifeAbility.msg(p, "&4&lBOND OF LIFE &8\u00bb &7Your bond is &calready active&7.");
             return false;
@@ -206,6 +220,9 @@ final class BondOfLifeAbility {
     }
 
     double lockedHp(Player p) {
+        if (this.dual != null && this.dual.active(p)) {
+            return this.dual.lockedHp(p);
+        }
         Bond b = this.bonds.get(p.getUniqueId());
         if (b == null) {
             return 0.0;
@@ -330,14 +347,13 @@ final class BondOfLifeAbility {
                 return;
             }
             Player p = (Player)entity;
-            Bond b = BondOfLifeAbility.this.bonds.get(p.getUniqueId());
-            if (b == null) {
+            double lockedHp = BondOfLifeAbility.this.lockedHp(p);
+            if (lockedHp <= 0.0) {
                 return;
             }
             AttributeInstance max = p.getAttribute(Attribute.MAX_HEALTH);
             double full = max == null ? 20.0 : max.getValue();
-            double locked = b.hearts - (double)b.hits / 2.0;
-            double cap = Math.max(0.0, full - locked * 2.0);
+            double cap = Math.max(0.0, full - lockedHp);
             double room = cap - p.getHealth();
             if (room <= 1.0E-9) {
                 e.setCancelled(true);
